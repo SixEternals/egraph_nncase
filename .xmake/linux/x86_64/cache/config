@@ -1,0 +1,9 @@
+{
+    recheck = false,
+    mtimes = {
+        ["xmake.lua"] = 1776618381
+    },
+    options = {
+        mode = "debug"
+    }
+}

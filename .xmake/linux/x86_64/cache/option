@@ -1,0 +1,21 @@
+{
+    llvm_project_root = {
+        __sourceinfo_showmenu = { },
+        default = "/root/llvm-project",
+        __scriptdir = "/root/code1/cpp/egraph_nncase",
+        __sourceinfo_default = {
+            ["/root/llvm-project"] = {
+                file = "./xmake.lua",
+                line = 8
+            }
+        },
+        __sourceinfo_description = {
+            ["Path to llvm-project source tree"] = {
+                file = "./xmake.lua",
+                line = 10
+            }
+        },
+        showmenu = true,
+        description = "Path to llvm-project source tree"
+    }
+}

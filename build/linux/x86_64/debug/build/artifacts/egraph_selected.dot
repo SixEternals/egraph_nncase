@@ -1,0 +1,94 @@
+digraph EGraph {
+  rankdir=LR;
+  node [shape=record];
+  label="merge_rejections=0";
+  subgraph cluster_0 {
+    label="EClass 0\ndomain=semantic";
+    color=gray;
+    class_0 [label="EClass 0", shape=box];
+    c0_n0 [label="Input\nlayout=flat\ndomain=semantic\nname=Q\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+  }
+  subgraph cluster_1 {
+    label="EClass 1\ndomain=semantic";
+    color=gray;
+    class_1 [label="EClass 1", shape=box];
+    c1_n0 [label="Input\nlayout=flat\ndomain=semantic\nname=K\ntensor=[64,128]:f32", style=filled, fillcolor=lightgreen];
+  }
+  subgraph cluster_2 {
+    label="EClass 2\ndomain=semantic|layout";
+    color=gray;
+    class_2 [label="EClass 2", shape=box];
+    c2_n0 [label="MatMul\nlayout=flat\ndomain=semantic\nname=Score\ntensor=[128,128]:f32"];
+    c2_n0 -> class_0;
+    c2_n0 -> class_1;
+    c2_n1 [label="Unpack\nlayout=flat\ndomain=layout\nname=Score.unpack\ntensor=[128,128]:f32", style=filled, fillcolor=lightgreen];
+    c2_n1 -> class_8;
+  }
+  subgraph cluster_3 {
+    label="EClass 3\ndomain=semantic";
+    color=gray;
+    class_3 [label="EClass 3", shape=box];
+    c3_n0 [label="Exp\nlayout=flat\ndomain=semantic\nname=SoftmaxLike\ntensor=[128,128]:f32", style=filled, fillcolor=lightgreen];
+    c3_n0 -> class_2;
+  }
+  subgraph cluster_4 {
+    label="EClass 4\ndomain=semantic";
+    color=gray;
+    class_4 [label="EClass 4", shape=box];
+    c4_n0 [label="Input\nlayout=flat\ndomain=semantic\nname=V\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+  }
+  subgraph cluster_5 {
+    label="EClass 5\ndomain=semantic|layout";
+    color=gray;
+    class_5 [label="EClass 5", shape=box];
+    c5_n0 [label="MatMul\nlayout=flat\ndomain=semantic\nname=Output\ntensor=[128,64]:f32"];
+    c5_n0 -> class_3;
+    c5_n0 -> class_4;
+    c5_n1 [label="Unpack\nlayout=flat\ndomain=layout\nname=Output.unpack\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+    c5_n1 -> class_12;
+  }
+  subgraph cluster_6 {
+    label="EClass 6\ndomain=layout";
+    color=gray;
+    class_6 [label="EClass 6", shape=box];
+    c6_n0 [label="Pack\nlayout=blocked\ndomain=layout\nname=Score.pack_lhs\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+    c6_n0 -> class_0;
+  }
+  subgraph cluster_7 {
+    label="EClass 7\ndomain=layout";
+    color=gray;
+    class_7 [label="EClass 7", shape=box];
+    c7_n0 [label="Pack\nlayout=blocked\ndomain=layout\nname=Score.pack_rhs\ntensor=[64,128]:f32", style=filled, fillcolor=lightgreen];
+    c7_n0 -> class_1;
+  }
+  subgraph cluster_8 {
+    label="EClass 8\ndomain=layout";
+    color=gray;
+    class_8 [label="EClass 8", shape=box];
+    c8_n0 [label="MatMul\nlayout=blocked\ndomain=layout\nname=Score.blocked\ntensor=[128,128]:f32", style=filled, fillcolor=lightgreen];
+    c8_n0 -> class_6;
+    c8_n0 -> class_7;
+  }
+  subgraph cluster_10 {
+    label="EClass 10\ndomain=layout";
+    color=gray;
+    class_10 [label="EClass 10", shape=box];
+    c10_n0 [label="Pack\nlayout=blocked\ndomain=layout\nname=Output.pack_lhs\ntensor=[128,128]:f32", style=filled, fillcolor=lightgreen];
+    c10_n0 -> class_3;
+  }
+  subgraph cluster_11 {
+    label="EClass 11\ndomain=layout";
+    color=gray;
+    class_11 [label="EClass 11", shape=box];
+    c11_n0 [label="Pack\nlayout=blocked\ndomain=layout\nname=Output.pack_rhs\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+    c11_n0 -> class_4;
+  }
+  subgraph cluster_12 {
+    label="EClass 12\ndomain=layout";
+    color=gray;
+    class_12 [label="EClass 12", shape=box];
+    c12_n0 [label="MatMul\nlayout=blocked\ndomain=layout\nname=Output.blocked\ntensor=[128,64]:f32", style=filled, fillcolor=lightgreen];
+    c12_n0 -> class_10;
+    c12_n0 -> class_11;
+  }
+}

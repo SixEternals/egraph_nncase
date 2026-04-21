@@ -1,0 +1,3 @@
+#pragma once
+
+#define ENN_LLVM_PROJECT_ROOT "@ENN_LLVM_PROJECT_ROOT@"

@@ -1,0 +1,4 @@
+{
+    errdata = "<command-line>: warning: missing terminating \" character\
+"
+}
