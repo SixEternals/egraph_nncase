@@ -24,6 +24,8 @@ std::string ToString(OpKind kind) {
         return "Pack";
     case OpKind::Unpack:
         return "Unpack";
+    case OpKind::TupleGet:
+        return "TupleGet";
     }
     return "UnknownOp";
 }

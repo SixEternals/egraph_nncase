@@ -5,6 +5,8 @@
 #include <functional>
 #include <vector>
 
+#include "egraph_nncase/ir/shape_inference.h"
+
 namespace enn::rewrite {
 
 namespace {
@@ -33,15 +35,19 @@ const egraph::ENode* PickSemanticNode(const egraph::EClass& eclass) {
     return nullptr;
 }
 
-ir::LogicalTensor InferMatMulTensor(const ir::LogicalTensor& lhs, const ir::LogicalTensor& rhs) {
-    ir::LogicalTensor out;
-    if (lhs.dtype == rhs.dtype) {
-        out.dtype = lhs.dtype;
-    }
-    if (!lhs.shape.empty() && lhs.shape.size() == 2 && !rhs.shape.empty() && rhs.shape.size() == 2) {
-        out.shape = {lhs.shape[0], rhs.shape[1]};
-    }
-    return out;
+ir::LogicalTensor InferTensorOrUnknown(const OpKind op,
+                                       std::vector<ir::LogicalTensor> input_tensors,
+                                       std::vector<std::int64_t> target_shape = {},
+                                       const int shard_axis = -1,
+                                       const int shard_parts = 0) {
+    ir::ShapeInferenceRequest request;
+    request.op = op;
+    request.input_tensors = std::move(input_tensors);
+    request.target_shape = std::move(target_shape);
+    request.shard_axis = shard_axis;
+    request.shard_parts = shard_parts;
+    const auto inferred = ir::InferOutputTensor(request);
+    return inferred.success ? inferred.output : ir::LogicalTensor{};
 }
 
 bool BudgetReached(const egraph::EGraphEngine& egraph, const SaturationOptions& options, std::string* reason) {
@@ -219,7 +225,7 @@ RewriteStats RewriteEngine::RunAutoVectorize(egraph::EGraphEngine& egraph) const
             pack_lhs.children = { node.children[0] };
             pack_lhs.label = node.label.empty() ? "pack_lhs" : node.label + ".pack_lhs";
             pack_lhs.domain = egraph::EquivalenceDomain::Layout;
-            pack_lhs.output_tensor = lhs_semantic->output_tensor;
+            pack_lhs.output_tensor = InferTensorOrUnknown(OpKind::Pack, {lhs_semantic->output_tensor});
             pack_lhs.layout = LayoutKind::Blocked;
             pack_lhs.sbp = lhs_semantic->sbp;
 
@@ -228,7 +234,7 @@ RewriteStats RewriteEngine::RunAutoVectorize(egraph::EGraphEngine& egraph) const
             pack_rhs.children = { node.children[1] };
             pack_rhs.label = node.label.empty() ? "pack_rhs" : node.label + ".pack_rhs";
             pack_rhs.domain = egraph::EquivalenceDomain::Layout;
-            pack_rhs.output_tensor = rhs_semantic->output_tensor;
+            pack_rhs.output_tensor = InferTensorOrUnknown(OpKind::Pack, {rhs_semantic->output_tensor});
             pack_rhs.layout = LayoutKind::Blocked;
             pack_rhs.sbp = rhs_semantic->sbp;
 
@@ -248,7 +254,7 @@ RewriteStats RewriteEngine::RunAutoVectorize(egraph::EGraphEngine& egraph) const
             blocked_matmul.output_tensor =
                 (!node.output_tensor.shape.empty() || node.output_tensor.dtype != DTypeKind::Unknown)
                     ? node.output_tensor
-                    : InferMatMulTensor(pack_lhs.output_tensor, pack_rhs.output_tensor);
+                    : InferTensorOrUnknown(OpKind::MatMul, {pack_lhs.output_tensor, pack_rhs.output_tensor});
             const int blocked_class = egraph.AddENode(blocked_matmul);
 
             egraph::ENode unpack;
@@ -256,7 +262,7 @@ RewriteStats RewriteEngine::RunAutoVectorize(egraph::EGraphEngine& egraph) const
             unpack.children = { blocked_class };
             unpack.label = node.label.empty() ? "unpack_blocked" : node.label + ".unpack";
             unpack.domain = egraph::EquivalenceDomain::Layout;
-            unpack.output_tensor = blocked_matmul.output_tensor;
+            unpack.output_tensor = InferTensorOrUnknown(OpKind::Unpack, {blocked_matmul.output_tensor});
             unpack.layout = LayoutKind::Flat;
             unpack.sbp = blocked_matmul.sbp;
             const int unpack_class = egraph.AddENode(unpack);

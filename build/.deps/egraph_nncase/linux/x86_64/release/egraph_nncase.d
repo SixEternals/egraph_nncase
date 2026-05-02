@@ -1,15 +1,48 @@
 {
+    files = {
+        "build/.objs/egraph_nncase/linux/x86_64/release/src/main.cpp.o",
+        "build/linux/x86_64/release/libegraph_nncase_core.a"
+    },
     values = {
         "/usr/bin/g++",
         {
             "-m64",
+            "-L/root/llvm-project/build/lib",
             "-Lbuild/linux/x86_64/release",
+            "-Wl,-rpath=/root/llvm-project/build/lib",
             "-s",
-            "-legraph_nncase_core"
+            "-legraph_nncase_core",
+            "-lMLIRLinalgDialect",
+            "-lMLIRArithDialect",
+            "-lMLIRAffineDialect",
+            "-lMLIRComplexDialect",
+            "-lMLIRTensorDialect",
+            "-lMLIRSCFDialect",
+            "-lMLIRMathDialect",
+            "-lMLIRMemRefDialect",
+            "-lMLIRParser",
+            "-lMLIRAsmParser",
+            "-lMLIRBytecodeReader",
+            "-lMLIRFuncDialect",
+            "-lMLIRFunctionInterfaces",
+            "-lMLIRCallInterfaces",
+            "-lMLIRControlFlowInterfaces",
+            "-lMLIRInferTypeOpInterface",
+            "-lMLIRSideEffectInterfaces",
+            "-lMLIRIR",
+            "-lMLIRSupport",
+            "-lLLVMCore",
+            "-lLLVMRemarks",
+            "-lLLVMBitstreamReader",
+            "-lLLVMBinaryFormat",
+            "-lLLVMTargetParser",
+            "-lLLVMSupport",
+            "-lLLVMDemangle",
+            "-lrt",
+            "-ldl",
+            "-lm",
+            "-lz",
+            "-lxml2"
         }
-    },
-    files = {
-        "build/.objs/egraph_nncase/linux/x86_64/release/src/main.cpp.o",
-        "build/linux/x86_64/release/libegraph_nncase_core.a"
     }
 }

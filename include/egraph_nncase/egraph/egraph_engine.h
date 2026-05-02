@@ -41,8 +41,17 @@ struct ENode {
     std::vector<std::int64_t> target_shape;
     int shard_axis = -1;
     int shard_parts = 0;
+    int shard_id = -1;
+    int pack_axis = -1;
+    int pack_parts = 0;
+    int unpack_axis = -1;
+    int unpack_parts = 0;
+    int unpack_index = 0;
     LayoutKind reshard_from_layout = LayoutKind::Any;
     LayoutKind reshard_to_layout = LayoutKind::Any;
+    int block_rows = 0;
+    int block_cols = 0;
+    int tuple_index = 0;
 
     bool operator==(const ENode& rhs) const;
 };

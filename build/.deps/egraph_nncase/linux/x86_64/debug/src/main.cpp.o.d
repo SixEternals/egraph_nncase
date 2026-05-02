@@ -1,8 +1,4 @@
 {
-    depfiles_format = "gcc",
-    files = {
-        "src/main.cpp"
-    },
     values = {
         "/usr/bin/g++",
         {
@@ -12,9 +8,14 @@
             "-std=c++20",
             "-I/root/llvm-project/llvm/include",
             "-I/root/llvm-project/mlir/include",
+            "-I/root/llvm-project/build/include",
             "-Iinclude"
         }
     },
-    depfiles = "main.o: src/main.cpp include/egraph_nncase/pipeline.h  include/egraph_nncase/ir/ir_validator.h  include/egraph_nncase/ir/logical_ir.h  include/egraph_nncase/common/types.h\
+    depfiles_format = "gcc",
+    files = {
+        "src/main.cpp"
+    },
+    depfiles = "main.o: src/main.cpp include/egraph_nncase/pipeline.h  include/egraph_nncase/ir/ir_validator.h  include/egraph_nncase/ir/logical_ir.h  include/egraph_nncase/common/types.h  include/egraph_nncase/runtime/cpu_executor.h  include/egraph_nncase/lowering/lowering_pipeline.h  include/egraph_nncase/egraph/egraph_engine.h\
 "
 }

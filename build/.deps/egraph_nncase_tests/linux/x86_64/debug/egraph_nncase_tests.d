@@ -1,14 +1,35 @@
 {
+    files = {
+        "build/.objs/egraph_nncase_tests/linux/x86_64/debug/tests/test_main.cpp.o",
+        "build/linux/x86_64/debug/libegraph_nncase_core.a"
+    },
     values = {
         "/usr/bin/g++",
         {
             "-m64",
+            "-L/root/llvm-project/build/lib",
             "-Lbuild/linux/x86_64/debug",
-            "-legraph_nncase_core"
+            "-legraph_nncase_core",
+            "-lMLIRFuncDialect",
+            "-lMLIRFunctionInterfaces",
+            "-lMLIRCallInterfaces",
+            "-lMLIRControlFlowInterfaces",
+            "-lMLIRInferTypeOpInterface",
+            "-lMLIRSideEffectInterfaces",
+            "-lMLIRIR",
+            "-lMLIRSupport",
+            "-lLLVMCore",
+            "-lLLVMRemarks",
+            "-lLLVMBitstreamReader",
+            "-lLLVMBinaryFormat",
+            "-lLLVMTargetParser",
+            "-lLLVMSupport",
+            "-lLLVMDemangle",
+            "-lrt",
+            "-ldl",
+            "-lm",
+            "-lz",
+            "-lxml2"
         }
-    },
-    files = {
-        "build/.objs/egraph_nncase_tests/linux/x86_64/debug/tests/test_main.cpp.o",
-        "build/linux/x86_64/debug/libegraph_nncase_core.a"
     }
 }

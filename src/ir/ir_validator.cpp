@@ -5,6 +5,8 @@
 #include <optional>
 #include <sstream>
 
+#include "egraph_nncase/ir/shape_inference.h"
+
 namespace {
 
 using enn::DTypeKind;
@@ -110,6 +112,18 @@ bool IsUnaryOp(const OpKind op) {
     return false;
 }
 
+std::vector<LogicalTensor> GatherProducerTensors(const enn::ir::LogicalGraph& graph,
+                                                 const std::vector<int>& inputs) {
+    std::vector<LogicalTensor> tensors;
+    tensors.reserve(inputs.size());
+    for (const int input_id : inputs) {
+        if (graph.IsValidNodeId(input_id)) {
+            tensors.push_back(graph.node(input_id).output_tensor);
+        }
+    }
+    return tensors;
+}
+
 } // namespace
 
 namespace enn::ir {
@@ -188,6 +202,47 @@ bool IRValidator::CheckShapeConsistency(const LogicalGraph& graph,
                               "input[" + std::to_string(i) + "] dtype mismatch, producer=" +
                                   ToString(producer.output_tensor.dtype) + ", consumer=" +
                                   ToString(declared_input.dtype));
+                    ok = false;
+                }
+            }
+        }
+
+        if (node.op != OpKind::Input) {
+            ShapeInferenceRequest inference_request;
+            inference_request.op = node.op;
+            inference_request.input_tensors = GatherProducerTensors(graph, node.inputs);
+            inference_request.target_shape = node.target_shape;
+            inference_request.shard_axis = node.shard_axis;
+            inference_request.shard_parts = node.shard_parts;
+            inference_request.shard_id = node.shard_id;
+            inference_request.pack_axis = node.pack_axis;
+            inference_request.pack_parts = node.pack_parts;
+            inference_request.unpack_axis = node.unpack_axis;
+            inference_request.unpack_parts = node.unpack_parts;
+            inference_request.unpack_index = node.unpack_index;
+            const auto inferred = InferOutputTensor(inference_request);
+            if (!inferred.success) {
+                for (const auto& diagnostic : inferred.diagnostics) {
+                    PushIssue(result.errors, node_id, "shape", "shape inference failed: " + diagnostic);
+                }
+                ok = false;
+            } else {
+                if (HasMismatchedKnownShape(inferred.output, node.output_tensor)) {
+                    PushIssue(result.errors,
+                              node_id,
+                              "shape",
+                              "output shape mismatch inferred shape, inferred=" +
+                                  ShapeToString(inferred.output.shape) +
+                                  ", output=" + ShapeToString(node.output_tensor.shape));
+                    ok = false;
+                }
+                if (HasMismatchedKnownDType(inferred.output, node.output_tensor)) {
+                    PushIssue(result.errors,
+                              node_id,
+                              "dtype",
+                              "output dtype mismatch inferred dtype, inferred=" +
+                                  ToString(inferred.output.dtype) + ", output=" +
+                                  ToString(node.output_tensor.dtype));
                     ok = false;
                 }
             }
@@ -274,13 +329,48 @@ bool IRValidator::CheckShapeConsistency(const LogicalGraph& graph,
         case OpKind::Transpose:
         case OpKind::Reshape:
         case OpKind::Shard: {
+            if (node.op == OpKind::Pack) {
+                if (node.inputs.empty()) {
+                    PushIssue(result.errors, node_id, "shape", "Pack requires at least 1 input");
+                    ok = false;
+                    break;
+                }
+                const auto& input = graph.node(node.inputs[0]).output_tensor;
+                if (node.inputs.size() == 1 && node.pack_axis < 0 && node.pack_parts <= 0) {
+                    if (HasMismatchedKnownShape(input, node.output_tensor)) {
+                        PushIssue(result.errors, node_id, "shape", "Pack must preserve shape without partition metadata");
+                        ok = false;
+                    }
+                    if (HasMismatchedKnownDType(input, node.output_tensor)) {
+                        PushIssue(result.errors, node_id, "dtype", "Pack must preserve dtype");
+                        ok = false;
+                    }
+                }
+                if (node.pack_axis >= 0 || node.pack_parts > 0 || node.inputs.size() > 1) {
+                    if (node.pack_parts > 0 && node.pack_parts != static_cast<int>(node.inputs.size())) {
+                        PushIssue(result.errors, node_id, "shape", "Pack pack_parts must match input count when present");
+                        ok = false;
+                    }
+                    if (node.pack_axis < 0) {
+                        PushIssue(result.errors, node_id, "shape", "Pack requires non-negative pack_axis for concat");
+                        ok = false;
+                    }
+                    if (IsKnownShape(input) && node.pack_axis >= static_cast<int>(input.shape.size())) {
+                        PushIssue(result.errors, node_id, "shape", "Pack axis out of range for input rank");
+                        ok = false;
+                    }
+                }
+                break;
+            }
             if (node.inputs.size() != 1) {
                 PushIssue(result.errors, node_id, "shape", ToString(node.op) + " requires exactly 1 input");
                 ok = false;
                 break;
             }
             const auto& input = graph.node(node.inputs[0]).output_tensor;
-            if (node.op == OpKind::Exp || node.op == OpKind::Pack || node.op == OpKind::Unpack) {
+            const bool unpack_has_partition = node.op == OpKind::Unpack &&
+                                              (node.unpack_axis >= 0 || node.unpack_parts > 0 || node.unpack_index != 0);
+            if (node.op == OpKind::Exp || (node.op == OpKind::Unpack && !unpack_has_partition)) {
                 if (HasMismatchedKnownShape(input, node.output_tensor)) {
                     PushIssue(result.errors, node_id, "shape", ToString(node.op) + " must preserve shape");
                     ok = false;
@@ -288,6 +378,25 @@ bool IRValidator::CheckShapeConsistency(const LogicalGraph& graph,
                 if (HasMismatchedKnownDType(input, node.output_tensor)) {
                     PushIssue(result.errors, node_id, "dtype", ToString(node.op) + " must preserve dtype");
                     ok = false;
+                }
+                if (node.op == OpKind::Unpack &&
+                    (node.unpack_axis >= 0 || node.unpack_parts > 0 || node.unpack_index != 0)) {
+                    if (node.unpack_parts <= 0) {
+                        PushIssue(result.errors, node_id, "shape", "Unpack requires unpack_parts > 0 when unpack_axis is set");
+                        ok = false;
+                    }
+                    if (node.unpack_axis < 0) {
+                        PushIssue(result.errors, node_id, "shape", "Unpack requires non-negative unpack_axis when unpack_parts is set");
+                        ok = false;
+                    }
+                    if (node.unpack_index < 0 || (node.unpack_parts > 0 && node.unpack_index >= node.unpack_parts)) {
+                        PushIssue(result.errors, node_id, "shape", "Unpack requires 0 <= unpack_index < unpack_parts");
+                        ok = false;
+                    }
+                    if (IsKnownShape(input) && node.unpack_axis >= static_cast<int>(input.shape.size())) {
+                        PushIssue(result.errors, node_id, "shape", "Unpack axis out of range for input rank");
+                        ok = false;
+                    }
                 }
             } else if (node.op == OpKind::Transpose) {
                 if (IsKnownShape(input) && input.shape.size() != 2) {
@@ -336,19 +445,30 @@ bool IRValidator::CheckShapeConsistency(const LogicalGraph& graph,
                     PushIssue(result.errors, node_id, "shape", "Shard requires non-negative shard_axis");
                     ok = false;
                 }
+                if (node.shard_id < -1 || (node.shard_id >= 0 && node.shard_parts > 0 && node.shard_id >= node.shard_parts)) {
+                    PushIssue(result.errors, node_id, "shape", "Shard requires 0 <= shard_id < shard_parts");
+                    ok = false;
+                }
                 if (IsKnownShape(input) && node.shard_axis >= static_cast<int>(input.shape.size())) {
                     PushIssue(result.errors, node_id, "shape", "Shard axis out of range for input rank");
                     ok = false;
                 }
                 if (IsKnownShape(input) && IsKnownShape(node.output_tensor) && input.shape.size() == node.output_tensor.shape.size() &&
-                    node.shard_axis >= 0 && node.shard_axis < static_cast<int>(input.shape.size()) && node.shard_parts > 0) {
-                    const auto expected = (input.shape[node.shard_axis] + node.shard_parts - 1) / node.shard_parts;
+                    node.shard_axis >= 0 && node.shard_axis < static_cast<int>(input.shape.size()) && node.shard_parts > 0 &&
+                    node.shard_id < node.shard_parts) {
+                    const auto input_dim = input.shape[node.shard_axis];
+                    std::int64_t expected = (input_dim + node.shard_parts - 1) / node.shard_parts;
+                    if (node.shard_id >= 0) {
+                        const auto begin = (input_dim * node.shard_id) / node.shard_parts;
+                        const auto end = (input_dim * (node.shard_id + 1)) / node.shard_parts;
+                        expected = end - begin;
+                    }
                     if (node.output_tensor.shape[node.shard_axis] != expected) {
                         PushIssue(result.errors,
                                   node_id,
                                   "shape",
                                   "Shard output shape on axis " + std::to_string(node.shard_axis) +
-                                      " should be ceil-divided, expected=" + std::to_string(expected));
+                                      " should match shard_id partition, expected=" + std::to_string(expected));
                         ok = false;
                     }
                 }

@@ -50,8 +50,11 @@ struct LoweredStructuredAttribute {
 
 struct LoweredStructuredOp {
     int result_id = -1;
+    int result_count = 1;
     std::string mnemonic;
     std::vector<int> operands;
+    int buffer_id = -1;
+    int alias_operand_index = -1;
     std::vector<LoweredStructuredAttribute> attributes;
 };
 
@@ -61,12 +64,32 @@ struct LoweredStructuredFunction {
     int root_value_id = -1;
 };
 
+struct BufferLifeTime {
+    int value_id = -1;
+    int bytes = 0;
+    int first_use = -1;
+    int last_use = -1;
+    int producer_op = -1;
+    int alias_of = -1;
+};
+
+struct BufferPlanStats {
+    int total_buffers = 0;
+    std::size_t peak_bytes = 0;
+    int reuse_count = 0;
+    int alias_count = 0;
+    std::string strategy_label;
+};
+
 struct LoweringResult {
     bool success = false;
     std::string executable;
     std::string lowered_ir;
+    std::string mlir_text;
     std::string target_description;
+    bool used_real_mlir = false;
     LoweringDiagnostics diagnostics;
+    std::vector<std::string> mlir_diagnostics;
     LoweredStructuredFunction structured_function;
 };
 

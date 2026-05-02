@@ -3,7 +3,56 @@
 #include <sstream>
 #include <utility>
 
+#include "egraph_nncase/ir/shape_inference.h"
+
 namespace enn::ir {
+
+namespace {
+
+std::vector<LogicalTensor> GatherProducerTensors(const LogicalGraph& graph, const std::vector<int>& inputs) {
+    std::vector<LogicalTensor> tensors;
+    tensors.reserve(inputs.size());
+    for (const int input_id : inputs) {
+        if (graph.IsValidNodeId(input_id)) {
+            tensors.push_back(graph.node(input_id).output_tensor);
+        } else {
+            tensors.push_back({});
+        }
+    }
+    return tensors;
+}
+
+void FillMissingOutputTensor(AddNodeRequest* request) {
+    if (request == nullptr || request->op == OpKind::Input || request->input_tensors.empty()) {
+        return;
+    }
+
+    ShapeInferenceRequest inference_request;
+    inference_request.op = request->op;
+    inference_request.input_tensors = request->input_tensors;
+    inference_request.target_shape = request->target_shape;
+    inference_request.shard_axis = request->shard_axis;
+    inference_request.shard_parts = request->shard_parts;
+    inference_request.shard_id = request->shard_id;
+    inference_request.pack_axis = request->pack_axis;
+    inference_request.pack_parts = request->pack_parts;
+    inference_request.unpack_axis = request->unpack_axis;
+    inference_request.unpack_parts = request->unpack_parts;
+    inference_request.unpack_index = request->unpack_index;
+
+    const auto inferred = InferOutputTensor(inference_request);
+    if (!inferred.success) {
+        return;
+    }
+    if (request->output_tensor.shape.empty() && !inferred.output.shape.empty()) {
+        request->output_tensor.shape = inferred.output.shape;
+    }
+    if (request->output_tensor.dtype == DTypeKind::Unknown && inferred.output.dtype != DTypeKind::Unknown) {
+        request->output_tensor.dtype = inferred.output.dtype;
+    }
+}
+
+} // namespace
 
 int LogicalNodeStorage::Add(LogicalNode node) {
     nodes_.push_back(std::move(node));
@@ -45,6 +94,12 @@ AddNodeResult LogicalGraph::AddNodeEx(AddNodeRequest request, const AddNodeOptio
         result.error_message = "input_tensors size must match inputs size";
         return result;
     }
+    if (request.input_tensors.empty() && !request.inputs.empty()) {
+        request.input_tensors = GatherProducerTensors(*this, request.inputs);
+    }
+    if (request.output_tensor.shape.empty() || request.output_tensor.dtype == DTypeKind::Unknown) {
+        FillMissingOutputTensor(&request);
+    }
 
     LogicalNode node;
     node.op = request.op;
@@ -60,8 +115,17 @@ AddNodeResult LogicalGraph::AddNodeEx(AddNodeRequest request, const AddNodeOptio
     node.target_shape = std::move(request.target_shape);
     node.shard_axis = request.shard_axis;
     node.shard_parts = request.shard_parts;
+    node.shard_id = request.shard_id;
+    node.pack_axis = request.pack_axis;
+    node.pack_parts = request.pack_parts;
+    node.unpack_axis = request.unpack_axis;
+    node.unpack_parts = request.unpack_parts;
+    node.unpack_index = request.unpack_index;
     node.reshard_from_layout = request.reshard_from_layout;
     node.reshard_to_layout = request.reshard_to_layout;
+    node.block_rows = request.block_rows;
+    node.block_cols = request.block_cols;
+    node.tuple_index = request.tuple_index;
 
     const int id = storage_.Add(std::move(node));
     if (options.set_as_root || (options.set_first_node_as_root && root_ < 0)) {

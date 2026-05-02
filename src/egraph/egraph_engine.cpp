@@ -33,6 +33,8 @@ bool ENode::operator==(const ENode& rhs) const {
            output_tensor.shape == rhs.output_tensor.shape && output_tensor.dtype == rhs.output_tensor.dtype &&
            layout == rhs.layout && sbp == rhs.sbp && tile_m == rhs.tile_m && tile_n == rhs.tile_n && tile_k == rhs.tile_k &&
            target_shape == rhs.target_shape && shard_axis == rhs.shard_axis && shard_parts == rhs.shard_parts &&
+           shard_id == rhs.shard_id && pack_axis == rhs.pack_axis && pack_parts == rhs.pack_parts &&
+           unpack_axis == rhs.unpack_axis && unpack_parts == rhs.unpack_parts && unpack_index == rhs.unpack_index &&
            reshard_from_layout == rhs.reshard_from_layout && reshard_to_layout == rhs.reshard_to_layout;
 }
 
@@ -48,6 +50,12 @@ std::size_t ENodeHash::operator()(const ENode& node) const noexcept {
     HashCombine(seed, std::hash<int>{}(node.tile_k));
     HashCombine(seed, std::hash<int>{}(node.shard_axis));
     HashCombine(seed, std::hash<int>{}(node.shard_parts));
+    HashCombine(seed, std::hash<int>{}(node.shard_id));
+    HashCombine(seed, std::hash<int>{}(node.pack_axis));
+    HashCombine(seed, std::hash<int>{}(node.pack_parts));
+    HashCombine(seed, std::hash<int>{}(node.unpack_axis));
+    HashCombine(seed, std::hash<int>{}(node.unpack_parts));
+    HashCombine(seed, std::hash<int>{}(node.unpack_index));
     HashCombine(seed, static_cast<std::size_t>(node.reshard_from_layout));
     HashCombine(seed, static_cast<std::size_t>(node.reshard_to_layout));
     for (const std::int64_t dim : node.output_tensor.shape) {
@@ -601,6 +609,12 @@ int EGraphEngine::ImportFromLogical(const ir::LogicalGraph& graph) {
         enode.target_shape = node.target_shape;
         enode.shard_axis = node.shard_axis;
         enode.shard_parts = node.shard_parts;
+        enode.shard_id = node.shard_id;
+        enode.pack_axis = node.pack_axis;
+        enode.pack_parts = node.pack_parts;
+        enode.unpack_axis = node.unpack_axis;
+        enode.unpack_parts = node.unpack_parts;
+        enode.unpack_index = node.unpack_index;
         enode.reshard_from_layout = node.reshard_from_layout;
         enode.reshard_to_layout = node.reshard_to_layout;
 

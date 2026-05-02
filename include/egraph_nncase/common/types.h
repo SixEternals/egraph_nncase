@@ -15,7 +15,8 @@ enum class OpKind {
     Shard,
     Reshard,
     Pack,
-    Unpack
+    Unpack,
+    TupleGet
 };
 
 enum class LayoutKind {

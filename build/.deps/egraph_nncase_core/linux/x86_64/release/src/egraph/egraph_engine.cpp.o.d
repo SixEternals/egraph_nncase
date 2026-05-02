@@ -1,6 +1,4 @@
 {
-    depfiles = "egraph_engine.o: src/egraph/egraph_engine.cpp  include/egraph_nncase/egraph/egraph_engine.h  include/egraph_nncase/common/types.h  include/egraph_nncase/ir/logical_ir.h\
-",
     values = {
         "/usr/bin/g++",
         {
@@ -11,12 +9,16 @@
             "-std=c++20",
             "-I/root/llvm-project/llvm/include",
             "-I/root/llvm-project/mlir/include",
+            "-I/root/llvm-project/build/include",
             "-Iinclude",
+            "-fno-rtti",
             "-DNDEBUG"
         }
     },
+    depfiles_format = "gcc",
     files = {
         "src/egraph/egraph_engine.cpp"
     },
-    depfiles_format = "gcc"
+    depfiles = "egraph_engine.o: src/egraph/egraph_engine.cpp  include/egraph_nncase/egraph/egraph_engine.h  include/egraph_nncase/common/types.h  include/egraph_nncase/ir/logical_ir.h\
+"
 }

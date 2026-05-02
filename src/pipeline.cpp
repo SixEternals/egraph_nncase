@@ -14,6 +14,7 @@
 #include "egraph_nncase/ir/ir_validator.h"
 #include "egraph_nncase/lowering/lowering_pipeline.h"
 #include "egraph_nncase/rewrite/rewrite_engine.h"
+#include "egraph_nncase/runtime/cpu_executor.h"
 #include "egraph_nncase/schedule/auto_schedule.h"
 #include "egraph_nncase/visualize/dot_exporter.h"
 
@@ -37,6 +38,32 @@ int CeilDiv(const int value, const int divisor) {
 
 bool IsSplitOnAxis(const SbpKind sbp, const int axis, const int expected_axis) {
     return sbp == SbpKind::Split && axis == expected_axis;
+}
+
+std::string RuntimeSummary(const runtime::RuntimeTensor& tensor) {
+    return "shape=" + [&tensor]() {
+        std::string s = "[";
+        for (std::size_t i = 0; i < tensor.shape.size(); ++i) {
+            if (i > 0) {
+                s += ",";
+            }
+            s += std::to_string(tensor.shape[i]);
+        }
+        s += "]";
+        return s;
+    }() + ", dtype=" + ToString(tensor.dtype) + ", elements=" + std::to_string(tensor.NumElements());
+}
+
+std::string RuntimeShapeString(const runtime::RuntimeTensor& tensor) {
+    std::string s = "[";
+    for (std::size_t i = 0; i < tensor.shape.size(); ++i) {
+        if (i > 0) {
+            s += ",";
+        }
+        s += std::to_string(tensor.shape[i]);
+    }
+    s += "]";
+    return s;
 }
 
 schedule::ScheduleProblem MakeLocalScheduleProblem(const distribution::DistributionCandidate& distribution,
@@ -151,10 +178,38 @@ bool CompilerPipeline::Run(const std::string& artifact_dir,
     lowering_options.ir_dialect = lowering::LoweredIrDialect::MlirLike;
     lowering_options.emit_pipeline_comments = true;
     lowering_options.emit_logical_mapping = true;
+    lowering_options.enable_buffer_planning = true;
 
     const auto lowered = lowering.Lower(lowering_request, lowering_options);
     if (!lowered.success) {
+        for (const auto& note : lowered.diagnostics.notes) {
+            std::cerr << "[egraph_nncase] lowering failed: " << note << "\n";
+        }
         return false;
+    }
+
+    std::string runtime_summary;
+    runtime::RuntimeTensor runtime_output;
+    bool runtime_output_validated = false;
+    if (options.enable_runtime_execution) {
+        runtime::CpuExecutor executor;
+        runtime::CpuExecutorOptions executor_options;
+        executor_options.allow_generated_inputs = !options.require_explicit_runtime_inputs;
+        executor_options.require_all_inputs_bound = options.require_explicit_runtime_inputs;
+        executor_options.validate_output_tensor = options.validate_runtime_output;
+        executor_options.expected_output_shape = graph.node(graph.root()).output_tensor.shape;
+        executor_options.expected_output_dtype = graph.node(graph.root()).output_tensor.dtype;
+
+        const auto executed = executor.Execute(lowered.structured_function, options.runtime_inputs, executor_options);
+        if (!executed.success) {
+            for (const auto& note : executed.diagnostics) {
+                std::cerr << "[egraph_nncase] runtime execution failed: " << note << "\n";
+            }
+            return false;
+        }
+        runtime_output = executed.output;
+        runtime_summary = RuntimeSummary(executed.output);
+        runtime_output_validated = options.validate_runtime_output;
     }
 
     std::filesystem::create_directories(artifact_dir);
@@ -182,6 +237,9 @@ bool CompilerPipeline::Run(const std::string& artifact_dir,
     std::cout << "  distribution: " << distribution_search.ToDebugString(distribution) << "\n";
     std::cout << "  schedule: " << schedule_search.ToDebugString(schedule) << "\n";
     std::cout << "  lowered: " << lowered.executable << "\n";
+    if (options.enable_runtime_execution) {
+        std::cout << "  runtime: " << runtime_summary << "\n";
+    }
     std::cout << "  rewrite_merge_rejections: " << egraph.merge_rejection_count() << "\n";
     std::cout << "  dot(all): " << all_dot << "\n";
     std::cout << "  dot(selected): " << selected_dot << "\n";
@@ -190,6 +248,15 @@ bool CompilerPipeline::Run(const std::string& artifact_dir,
         artifacts->egraph_dot_path = all_dot;
         artifacts->selected_dot_path = selected_dot;
         artifacts->extracted_plan = extracted.plan;
+        artifacts->lowered_ir = lowered.lowered_ir;
+        artifacts->mlir_text = lowered.mlir_text;
+        artifacts->used_real_mlir = lowered.used_real_mlir;
+        artifacts->mlir_diagnostics = lowered.mlir_diagnostics;
+        artifacts->runtime_output_summary = runtime_summary;
+        artifacts->runtime_output_shape = RuntimeShapeString(runtime_output);
+        artifacts->runtime_output_dtype = runtime_output.dtype;
+        artifacts->runtime_num_elements = runtime_output.NumElements();
+        artifacts->runtime_output_validated = runtime_output_validated;
     }
     return true;
 }

@@ -1,9 +1,4 @@
 {
-    depfiles = "logical_ir.o: src/ir/logical_ir.cpp include/egraph_nncase/ir/logical_ir.h  include/egraph_nncase/common/types.h\
-",
-    files = {
-        "src/ir/logical_ir.cpp"
-    },
     values = {
         "/usr/bin/g++",
         {
@@ -14,9 +9,16 @@
             "-std=c++20",
             "-I/root/llvm-project/llvm/include",
             "-I/root/llvm-project/mlir/include",
+            "-I/root/llvm-project/build/include",
             "-Iinclude",
+            "-fno-rtti",
             "-DNDEBUG"
         }
     },
-    depfiles_format = "gcc"
+    depfiles_format = "gcc",
+    files = {
+        "src/ir/logical_ir.cpp"
+    },
+    depfiles = "logical_ir.o: src/ir/logical_ir.cpp include/egraph_nncase/ir/logical_ir.h  include/egraph_nncase/common/types.h  include/egraph_nncase/ir/shape_inference.h\
+"
 }
